@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPACE SHOOTER PRO SETTINGS</title>
+<style>
+body { margin:0; overflow:hidden; background:black; color:white; font-family:Arial;}
+canvas { display:block; }
+
+/* kontrol HP */
+#controls {
+    position: absolute;
+    bottom: 20px;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 40px;
+}
+.btn {
+    width: 60px;
+    height: 60px;
+    background: rgba(255,255,255,0.2);
+    border-radius: 50%;
+    text-align: center;
+    line-height: 60px;
+    font-size: 25px;
+}
+
+/* pause button */
+#pauseBtn {
+    position:absolute;
+    top:20px;
+    right:20px;
+    font-size:25px;
+}
+
+/* overlay */
+#overlay {
+    position:absolute;
+    width:100%;
+    height:100%;
+    background:rgba(0,0,0,0.8);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+}
+input {
+    width:200px;
+}
+button {
+    padding:10px;
+    margin:10px;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="pauseBtn" class="btn">⏸️</div>
+
+<div id="controls">
+    <div class="btn" id="left">⬅️</div>
+    <div class="btn" id="right">➡️</div>
+</div>
+
+<div id="overlay">
+    <h2>⏸️ PAUSE</h2>
+
+    <label>Volume</label>
+    <input type="range" id="volume" min="0" max="1" step="0.1" value="0.5">
+
+    <label>Speed</label>
+    <input type="range" id="speed" min="1" max="3" step="0.5" value="1">
+
+    <button onclick="resumeGame()">▶️ Resume</button>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+// state
+let paused = false;
+let volume = 0.5;
+let gameSpeed = 1;
+
+// audio
+function playSound(freq){
+    let audio = new (window.AudioContext || window.webkitAudioContext)();
+    let osc = audio.createOscillator();
+    let gain = audio.createGain();
+
+    gain.gain.value = volume;
+
+    osc.connect(gain);
+    gain.connect(audio.destination);
+
+    osc.frequency.value = freq;
+    osc.start();
+    osc.stop(audio.currentTime + 0.1);
+}
+
+// player
+let player = {x:canvas.width/2,y:canvas.height-100,size:30,speed:6};
+let bullets=[], enemies=[];
+let score=0, lives=3, frame=0, gameOver=false;
+
+// kontrol
+let keys={}, moveLeft=false, moveRight=false;
+
+addEventListener("keydown",e=>{
+    keys[e.key]=true;
+    if(e.key==="Escape") togglePause();
+});
+addEventListener("keyup",e=>keys[e.key]=false);
+
+document.getElementById("left").ontouchstart=()=>moveLeft=true;
+document.getElementById("left").ontouchend=()=>moveLeft=false;
+document.getElementById("right").ontouchstart=()=>moveRight=true;
+document.getElementById("right").ontouchend=()=>moveRight=false;
+
+// pause
+document.getElementById("pauseBtn").onclick = togglePause;
+
+function togglePause(){
+    paused = !paused;
+    document.getElementById("overlay").style.display = paused ? "flex":"none";
+}
+
+function resumeGame(){
+    paused=false;
+    document.getElementById("overlay").style.display="none";
+}
+
+// settings
+document.getElementById("volume").oninput = e=>{
+    volume = e.target.value;
+};
+document.getElementById("speed").oninput = e=>{
+    gameSpeed = e.target.value;
+};
+
+// shoot
+function shoot(){
+    if(frame%10===0){
+        bullets.push({x:player.x+15,y:player.y,dy:-10});
+        playSound(600);
+    }
+}
+
+// spawn
+function spawnEnemy(){
+    enemies.push({x:Math.random()*canvas.width,y:-20,size:25,speed:3*gameSpeed});
+}
+
+// update
+function update(){
+    if(gameOver || paused) return;
+
+    frame++;
+
+    if(keys["ArrowLeft"] || moveLeft) player.x-=player.speed;
+    if(keys["ArrowRight"] || moveRight) player.x+=player.speed;
+
+    shoot();
+
+    bullets.forEach((b,i)=>{
+        b.y+=b.dy*gameSpeed;
+        if(b.y<0) bullets.splice(i,1);
+    });
+
+    enemies.forEach((e,i)=>{
+        e.y+=e.speed;
+
+        bullets.forEach((b,j)=>{
+            if(Math.abs(b.x-e.x)<20 && Math.abs(b.y-e.y)<20){
+                bullets.splice(j,1);
+                enemies.splice(i,1);
+                score++;
+                playSound(200);
+            }
+        });
+
+        if(Math.abs(player.x-e.x)<25 && Math.abs(player.y-e.y)<25){
+            lives--;
+            enemies.splice(i,1);
+            if(lives<=0) endGame();
+        }
+    });
+
+    if(Math.random()<0.03) spawnEnemy();
+}
+
+// draw
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // player
+    ctx.fillStyle="cyan";
+    ctx.fillRect(player.x,player.y,30,30);
+
+    // bullet
+    ctx.fillStyle="yellow";
+    bullets.forEach(b=>ctx.fillRect(b.x,b.y,5,10));
+
+    // musuh
+    ctx.fillStyle="red";
+    enemies.forEach(e=>ctx.fillRect(e.x,e.y,e.size,e.size));
+
+    // UI
+    ctx.fillStyle="white";
+    ctx.fillText("Score: "+score,20,30);
+    ctx.fillText("Life: "+lives,20,60);
+
+    if(paused){
+        ctx.fillText("PAUSED", canvas.width/2-40, canvas.height/2);
+    }
+}
+
+// end
+function endGame(){
+    gameOver=true;
+    setTimeout(()=>{
+        alert("Game Over! Score: "+score);
+        location.reload();
+    },300);
+}
+
+// loop
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
